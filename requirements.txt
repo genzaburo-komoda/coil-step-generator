@@ -1,0 +1,5 @@
+# 動作確認した版に固定（Python 3.12）
+cadquery-ocp-novtk==7.9.3.1.1
+numpy==2.5.5
+scipy==1.18.1
+pywebview==6.2.1

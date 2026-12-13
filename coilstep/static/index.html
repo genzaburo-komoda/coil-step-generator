@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>巻線コイル STEP ジェネレーター</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports": {"three": "./vendor/three.module.js"}}</script>
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<form id="form" novalidate>
+<div id="fields">
+  <h1>巻線コイル STEP ジェネレーター</h1>
+  <div id="errors" role="alert" hidden></div>
+
+  <fieldset>
+    <legend>巻き方</legend>
+    <div class="field"><label for="inner_diameter">コイル内径</label><input id="inner_diameter" inputmode="decimal" value="4"><span>mm</span></div>
+    <div class="field"><label for="total_turns">総巻数</label><input id="total_turns" inputmode="decimal" value="18"><span>巻</span></div>
+    <div class="field"><label for="layers">層数</label><input id="layers" inputmode="numeric" value="3"><span>層</span></div>
+    <div class="field"><label for="turns_per_layer">1層あたりの巻数</label><input id="turns_per_layer" inputmode="decimal" value="6"><span>巻</span></div>
+    <p class="hint">総巻数が「層数 × 1層あたり」より少ないときは、最後の層を途中で終えます。</p>
+  </fieldset>
+
+  <fieldset>
+    <legend>線材</legend>
+    <div class="field"><label for="wire_diameter">線径（導体径）</label><input id="wire_diameter" inputmode="decimal" value="0.5"><span>mm</span></div>
+    <div class="field"><label for="insulation_thickness">皮膜厚（片側）</label><input id="insulation_thickness" inputmode="decimal" value="0.02"><span>mm</span></div>
+    <div class="field"><label for="wire_gap">ワイヤー間距離</label><input id="wire_gap" inputmode="decimal" value="0.02"><span>mm</span></div>
+    <p class="hint">ワイヤー間距離は皮膜の表面どうしの隙間です。軸方向と層間の両方に使います。</p>
+    <label class="check"><input type="checkbox" id="include_insulation" checked> 皮膜も立体として出力する</label>
+  </fieldset>
+
+  <fieldset>
+    <legend>引き出し線</legend>
+    <div class="field"><label for="lead_length">引き出し線長さ</label><input id="lead_length" inputmode="decimal" value="3"><span>mm</span></div>
+    <div class="field wide"><label for="lead_style">方向</label>
+      <select id="lead_style">
+        <option value="axial">軸方向（巻き終わった側へ）</option>
+        <option value="same_side">両方とも下側（端面がそろう）</option>
+        <option value="horizontal">軸と直角</option>
+      </select></div>
+    <p class="hint">長さはコイルの外形から先に出る分です。</p>
+  </fieldset>
+
+</div>
+  <button id="generate" type="submit">モデルを作る</button>
+</form>
+
+<main>
+  <div id="view" aria-label="3D プレビュー">
+    <div id="tools">
+      <button type="button" data-view="iso">斜め</button>
+      <button type="button" data-view="front">正面</button>
+      <button type="button" data-view="top">上</button>
+      <label><input type="checkbox" id="show_insulation" checked> 皮膜</label>
+      <label><input type="checkbox" id="section"> 断面</label>
+    </div>
+    <div id="status" role="status"></div>
+  </div>
+  <section id="result" hidden>
+    <dl id="info"></dl>
+    <details><summary>形状の検査：すべて合格</summary><ul id="checks"></ul></details>
+    <div id="save">
+      <button type="button" id="save_coil" class="primary">STEP を保存</button>
+      <button type="button" id="save_centerline">中心線の STEP を保存</button>
+    </div>
+  </section>
+</main>
+</body>
+</html>
