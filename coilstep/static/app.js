@@ -2,9 +2,10 @@ import * as THREE from "three";
 import { OrbitControls } from "./vendor/OrbitControls.js";
 
 const $ = (id) => document.getElementById(id);
-const NUMBERS = ["inner_diameter", "total_turns", "layers", "turns_per_layer", "wire_diameter",
+const NUMBERS = ["inner_diameter", "side_a", "side_b", "total_turns", "layers", "turns_per_layer", "wire_diameter",
   "insulation_thickness", "wire_gap", "lead_length"];
-const INPUTS = [...NUMBERS, "lead_style", "include_insulation"];
+const CHOICES = ["core_shape", "turns_mode", "lead_style"];
+const MAX_LAYERS = 20;
 
 // ---------------------------------------------------------------- 3D 表示
 const view = $("view");
@@ -93,16 +94,57 @@ function applyOptions() {
 }
 
 // ---------------------------------------------------------------- 入力とエラー
+const layerInputs = () => [...$("layer_turns").querySelectorAll("input")];
+
+function readNumber(input) {
+  const s = input.value.normalize("NFKC").trim();     // 全角の数字も受け付ける
+  return s === "" || Number.isNaN(Number(s)) ? null : Number(s);
+}
+
 function readForm() {
   const p = {};
-  for (const id of NUMBERS) {
-    const s = $(id).value.normalize("NFKC").trim();   // 全角の数字も受け付ける
-    p[id] = s === "" || Number.isNaN(Number(s)) ? null : Number(s);
-  }
-  p.lead_style = $("lead_style").value;
+  for (const id of NUMBERS) p[id] = readNumber($(id));
+  for (const id of CHOICES) p[id] = $(id).value;
+  p.layer_turns = layerInputs().map(readNumber);
   p.include_insulation = $("include_insulation").checked;
   return p;
 }
+
+// 選んだ指定のしかたに関係する欄だけを見せる
+function arrange() {
+  for (const el of document.querySelectorAll("[data-when]")) {
+    const [id, value] = el.dataset.when.split("=");
+    el.hidden = $(id).value !== value;
+  }
+  const n = layerInputs().map(readNumber);
+  $("layer_total").textContent = n.includes(null) ? "" : `合計 ${fmt(n.reduce((a, b) => a + b, 0))} 巻`;
+  $("remove_layer").disabled = n.length <= 1;
+  $("add_layer").disabled = n.length >= MAX_LAYERS;
+}
+
+function addLayer(value) {
+  const i = layerInputs().length, id = `layer_turns.${i}`;
+  const row = document.createElement("div"), label = document.createElement("label");
+  const input = document.createElement("input"), unit = document.createElement("span");
+  row.className = "field";
+  label.htmlFor = input.id = id;
+  label.textContent = `${i + 1}層目`;
+  input.inputMode = "decimal";
+  input.value = value;
+  unit.textContent = "巻";
+  row.append(label, input, unit);
+  $("layer_turns").append(row);
+}
+[6, 5, 2].forEach(addLayer);
+$("add_layer").addEventListener("click", () => {
+  const last = layerInputs().at(-1).value;
+  addLayer(last);                                     // 同じ巻数なら必ず重ねられる
+  changed();
+});
+$("remove_layer").addEventListener("click", () => {
+  $("layer_turns").lastElementChild.remove();
+  changed();
+});
 
 const fmt = (x) => String(+x.toFixed(4));
 function rangeText(i) {
@@ -115,14 +157,13 @@ function rangeText(i) {
 
 function showErrors(err) {
   const box = $("errors");
-  for (const id of INPUTS) $(id).removeAttribute("aria-invalid");
+  for (const el of document.querySelectorAll("[aria-invalid]")) el.removeAttribute("aria-invalid");
   box.replaceChildren();
   box.hidden = !err;
   if (!err) return;
   const head = document.createElement("strong");
   head.textContent = err.summary;
   const list = document.createElement("ul");
-  const now = readForm();
   for (const i of err.issues) {
     $(i.param)?.setAttribute("aria-invalid", "true");
     const li = document.createElement("li");
@@ -132,7 +173,7 @@ function showErrors(err) {
       const row = document.createElement("div");
       row.className = "range";
       row.append(`入力できる範囲 ${range}`);
-      const v = now[i.param];
+      const v = readNumber($(i.param));
       const to = v != null && i.min != null && v < i.min ? i.min : i.max != null && (v == null || v > i.max) ? i.max : i.min;
       const b = document.createElement("button");
       b.type = "button";
@@ -173,6 +214,7 @@ for (const [id, what] of Object.entries(SAVES)) {
 let timer, turn = 0, shown = null;
 const isShown = () => shown === JSON.stringify(readForm());
 function changed() {
+  arrange();
   enableSave(isShown());
   if (!busy) setStatus(shown && !isShown() ? "表示は変更前のモデルです。「モデルを作る」で更新します" : "");
   clearTimeout(timer);
@@ -182,7 +224,7 @@ function changed() {
     if (!busy && mine === turn) showErrors(r.error);   // 待つ間に入力が変わっていたら捨てる
   }, 300);
 }
-for (const id of INPUTS) $(id).addEventListener("input", changed);
+$("fields").addEventListener("input", changed);
 
 // ---------------------------------------------------------------- モデル作成
 let busy = false;
@@ -221,15 +263,30 @@ async function generate() {
   enableSave(isShown());
 }
 
+// 3 桁の有効数字で、読みやすい単位にする
+function ohms(m) {
+  const [v, unit] = m >= 1000 ? [m / 1000, "Ω"] : m >= 1 ? [m, "mΩ"] : [m * 1000, "µΩ"];
+  return `${v >= 100 ? v.toFixed(0) : v.toPrecision(3)} ${unit}`;
+}
+const layerText = (n) => (n.length > 4 ? `${n.length} 層` : n.map(fmt).join(" + "));
+function angleText(a) {
+  if (a < 0.01) return "同じ向き（平行）";
+  if (a > 179.99) return "反対向き（平行）";
+  return `${a.toFixed(1)}° の角度`;
+}
+
 function showResult(d) {
   const i = d.info;
   const rows = [
-    ["巻線部の外径", `${i.outer_diameter.toFixed(3)} mm`],
+    JSON.parse(shown).core_shape === "round"
+      ? ["巻線部の外径", `${i.outer_size[0].toFixed(3)} mm`]
+      : ["巻線部の外形 a × b", `${i.outer_size.map((x) => x.toFixed(3)).join(" × ")} mm`],
     ["巻線部の高さ", `${i.winding_height.toFixed(3)} mm`],
-    ["最終層の巻数", `${fmt(i.last_layer_turns)} 巻`],
+    ["巻数", `${fmt(i.total_turns)} 巻（${layerText(i.layer_turns)}）`],
     ["軸方向ピッチ", `${i.pitch.toFixed(4)} mm`],
     ["線の全長", `${i.wire_length.toFixed(1)} mm`],
-    ["直流抵抗（銅 20 ℃）", `${i.dc_resistance_mohm.toPrecision(4)} mΩ`],
+    ["直流抵抗の概算（銅 20 ℃）", ohms(i.dc_resistance_mohm)],
+    ["引き出し線の向き", angleText(i.lead_angle)],
     ["ファイル", `${(d.step_size / 1e6).toFixed(1)} MB`],
   ];
   $("info").replaceChildren(...rows.map(([k, v]) => {
@@ -248,5 +305,6 @@ function showResult(d) {
 $("form").addEventListener("submit", (e) => { e.preventDefault(); generate(); });
 for (const b of document.querySelectorAll("[data-view]")) b.addEventListener("click", () => look(b.dataset.view));
 for (const id of ["show_insulation", "section"]) $(id).addEventListener("change", applyOptions);
+arrange();
 look("iso");
 generate();

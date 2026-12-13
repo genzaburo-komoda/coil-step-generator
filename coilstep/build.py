@@ -9,8 +9,8 @@ from OCP.TopAbs import TopAbs_SOLID
 
 from . import solid
 from .clearance import measure
-from .params import CoilInputError, CoilParams, Issue, ceil_to, validate
-from .path import build_path
+from .params import CoilInputError, CoilParams, Issue, ceil_to, size_names, validate
+from .path import build_path, needs_detour
 
 RHO_CU_20C = 1.7241e-8    # 標準軟銅（IACS 100%）の 20 ℃ の抵抗率 [Ω·m]
 
@@ -32,20 +32,23 @@ class CoilResult:
 def _fit_path(p: CoilParams):
     """中心線を作り、実際の隙間を測る。足りなければ線の間隔をわずかに広げてやり直す。"""
     tol = max(1e-3 * p.wire_gap, 1e-5 * p.outer_wire_d)
-    step = min(p.r_first * math.radians(5), p.spacing / 4)
-    scale = 1.0
-    for _ in range(6):
-        path = build_path(p, scale)
+    steps = min(p.r_first * math.radians(5), p.spacing / 4), p.spacing / 3
+    scale, detour = 1.0, needs_detour(p)
+    for _ in range(8):
+        path = build_path(p, scale, detour)
         edges = solid.make_edges(path)
-        P, T = solid.sample(edges, step)
+        P, T = solid.sample(edges, *steps)
         c = measure(P, T, p.spacing)
         lack = p.spacing - c.center_distance
         if lack <= tol:
             return path, edges, P, T, c
+        if p.lead_style == "parallel" and not detour and len(p.turns) > 1:
+            detour = True                   # まっすぐ出すとほかの線に近づきすぎるので、下をくぐらせる
+            continue
         scale *= 1 + 1.2 * lack / p.spacing
     raise CoilInputError("線どうしの隙間を確保できませんでした", [
-        Issue("inner_diameter", "内径を大きくすると、線の傾きがゆるくなり隙間を確保しやすくなります",
-              ceil_to(p.inner_diameter * 1.25), None)])
+        Issue(n, "大きくすると、線の傾きがゆるくなり隙間を確保しやすくなります",
+              ceil_to(getattr(p, n) * 1.25), None) for n in size_names(p)])
 
 
 def build(p: CoilParams) -> CoilResult:
@@ -90,13 +93,16 @@ def build(p: CoilParams) -> CoilResult:
     # 画面には、書き出した STEP を読み直した形を表示する（見えているもの＝ファイルの中身）
     meshes = {n: solid.triangles(b) for n, b in zip(bodies, back_solids)}
     info = {
-        "outer_diameter": path.outer_diameter,
+        "outer_size": path.outer_size,
+        "total_turns": sum(p.turns),
+        "layer_turns": list(p.turns),
         "winding_height": path.winding_height,
         "wire_length": length,
         "pitch": path.pitch,
         "layer_pitch": path.layer_pitch,
         "min_gap": gap if math.isfinite(gap) else None,
-        "last_layer_turns": p.total_turns - (p.layers - 1) * p.turns_per_layer,
+        # 2 本の引き出し線が出ていく向きのなす角（0°：同じ向き、180°：反対向き）
+        "lead_angle": math.degrees(math.acos(float(np.clip(-(T[0] @ T[-1]), -1, 1)))),
         "conductor_volume": theory["conductor"],
         "dc_resistance_mohm": RHO_CU_20C * length * 1e-3 / (math.pi * (r * 1e-3) ** 2) * 1e3,
         "terminals": [{"point": np.round(P[i], 6).tolist(), "normal": np.round(k * T[i], 6).tolist()}

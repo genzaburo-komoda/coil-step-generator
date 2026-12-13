@@ -15,12 +15,44 @@
   <div id="errors" role="alert" hidden></div>
 
   <fieldset>
-    <legend>巻き方</legend>
-    <div class="field"><label for="inner_diameter">コイル内径</label><input id="inner_diameter" inputmode="decimal" value="4"><span>mm</span></div>
-    <div class="field"><label for="total_turns">総巻数</label><input id="total_turns" inputmode="decimal" value="18"><span>巻</span></div>
-    <div class="field"><label for="layers">層数</label><input id="layers" inputmode="numeric" value="3"><span>層</span></div>
-    <div class="field"><label for="turns_per_layer">1層あたりの巻数</label><input id="turns_per_layer" inputmode="decimal" value="6"><span>巻</span></div>
-    <p class="hint">総巻数が「層数 × 1層あたり」より少ないときは、最後の層を途中で終えます。</p>
+    <legend>軸</legend>
+    <div class="field wide"><label for="core_shape">軸の形</label>
+      <select id="core_shape">
+        <option value="round">円</option>
+        <option value="rect">四角</option>
+      </select></div>
+    <div data-when="core_shape=round">
+      <div class="field"><label for="inner_diameter">コイル内径</label><input id="inner_diameter" inputmode="decimal" value="4"><span>mm</span></div>
+    </div>
+    <div data-when="core_shape=rect">
+      <div class="field"><label for="side_a">辺 a</label><input id="side_a" inputmode="decimal" value="4"><span>mm</span></div>
+      <div class="field"><label for="side_b">辺 b</label><input id="side_b" inputmode="decimal" value="6"><span>mm</span></div>
+      <p class="hint">コイルの内側の寸法です。角には仕上がり線径の半分の丸みを付けます。引き出し線は辺 b の中央から出ます。</p>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>巻数</legend>
+    <div class="field wide"><label for="turns_mode">指定のしかた</label>
+      <select id="turns_mode">
+        <option value="uniform">全部の層を同じ巻数で</option>
+        <option value="per_layer">層ごとに</option>
+      </select></div>
+    <div data-when="turns_mode=uniform">
+      <div class="field"><label for="total_turns">総巻数</label><input id="total_turns" inputmode="decimal" value="18"><span>巻</span></div>
+      <div class="field"><label for="layers">層数</label><input id="layers" inputmode="numeric" value="3"><span>層</span></div>
+      <div class="field"><label for="turns_per_layer">1層あたりの巻数</label><input id="turns_per_layer" inputmode="decimal" value="6"><span>巻</span></div>
+      <p class="hint">総巻数が「層数 × 1層あたり」より少ないときは、最後の層を途中で終えます。</p>
+    </div>
+    <div data-when="turns_mode=per_layer">
+      <div id="layer_turns"></div>
+      <div class="layer-tools">
+        <button type="button" id="add_layer">層を追加</button>
+        <button type="button" id="remove_layer">最後の層を削除</button>
+        <span id="layer_total"></span>
+      </div>
+      <p class="hint">1層目がいちばん内側です。外側の層は、内側の層と同じ巻数かそれより少なくします。</p>
+    </div>
   </fieldset>
 
   <fieldset>
@@ -39,9 +71,12 @@
       <select id="lead_style">
         <option value="axial">軸方向（巻き終わった側へ）</option>
         <option value="same_side">両方とも下側（端面がそろう）</option>
-        <option value="horizontal">軸と直角</option>
+        <option value="parallel">まっすぐ（巻線の端から軸と直角に）</option>
       </select></div>
     <p class="hint">長さはコイルの外形から先に出る分です。</p>
+    <div data-when="lead_style=parallel">
+      <p class="hint">2 本は総巻数が整数なら反対向き、0.5 の端数があれば同じ向きで平行になります。内側の線は、2層目にぶつかるときだけ巻線の下をくぐらせます。</p>
+    </div>
   </fieldset>
 
 </div>

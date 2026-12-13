@@ -45,6 +45,16 @@ def test_impossible_input_returns_ranges(api, call):
     assert issue["label"] == "総巻数" and issue["max"] == 3
 
 
+def test_per_layer_rect(api, tmp_path):
+    form = {"core_shape": "rect", "turns_mode": "per_layer", "layer_turns": [3, 2], "lead_style": "parallel"}
+    assert api.generate(form)["info"]["total_turns"] == 5
+    api._window = FakeWindow(tmp_path / "a.step")
+    api.save("coil")
+    assert api._window.suggested == "coil_4x6_W0.5_N5_L2.step"
+    issue = api.check({**form, "layer_turns": [3, None]})["error"]["issues"][0]
+    assert issue["param"] == "layer_turns.1" and issue["label"] == "2層目の巻数"
+
+
 def test_blank_input(api):
     assert api.check({"wire_diameter": None})["error"]["issues"][0]["param"] == "wire_diameter"
 

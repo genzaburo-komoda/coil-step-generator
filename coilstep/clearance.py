@@ -38,7 +38,8 @@ def measure(P: np.ndarray, T: np.ndarray, spacing: float) -> Clearance:
         bend = float(np.min(np.where(dT > 1e-9, h / np.maximum(dT, 1e-12), np.inf)))
 
     pairs = cKDTree(P).query_pairs(spacing + float(h.max()), output_type="ndarray")
-    far = np.abs(s[pairs[:, 0]] - s[pairs[:, 1]]) > 1.8 * spacing
+    apart = 1.8 * spacing                       # 線に沿ってこれ以上離れていれば「別の場所」とみなす
+    far = np.abs(s[pairs[:, 0]] - s[pairs[:, 1]]) > apart
     pairs = pairs[far]
     if len(pairs) == 0:
         return Clearance(float("inf"), bend)
@@ -49,14 +50,16 @@ def measure(P: np.ndarray, T: np.ndarray, spacing: float) -> Clearance:
         x, y = s[block[:, 0]].copy(), s[block[:, 1]].copy()
         reach = float(h.max())
         x0, y0 = x.copy(), y.copy()
-        for _ in range(8):
+        for _ in range(5):
             i = np.clip(np.searchsorted(s, x, "right") - 1, 0, len(h) - 1)
             j = np.clip(np.searchsorted(s, y, "right") - 1, 0, len(h) - 1)
             A, dA = _hermite(P, T, h, i, (x - s[i]) / h[i])
             B, dB = _hermite(P, T, h, j, (y - s[j]) / h[j])
             dA, dB = dA / h[i, None], dB / h[j, None]
             r = A - B
-            best = min(best, float(np.sqrt((r * r).sum(1)).min()))
+            # 動かすうちに同じ場所へ寄ってしまった組は数えない
+            dist = np.where(np.abs(x - y) > apart, (r * r).sum(1), np.inf)
+            best = min(best, float(np.sqrt(dist.min())))
             aa, bb, ab = (dA * dA).sum(1), (dB * dB).sum(1), (dA * dB).sum(1)
             ra, rb = (r * dA).sum(1), (r * dB).sum(1)
             lam = 1e-3                          # 平行な線では解が 1 つに決まらないため、小さな値を足す

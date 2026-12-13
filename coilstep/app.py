@@ -13,7 +13,7 @@ from concurrent.futures.process import BrokenProcessPool
 from dataclasses import fields
 from pathlib import Path
 
-from .params import CoilInputError, CoilParams, Issue, validate
+from .params import CHOICES, CoilInputError, CoilParams, validate
 from .path import build_path
 
 TITLE = "巻線コイル STEP ジェネレーター"
@@ -21,26 +21,31 @@ TIMEOUT = 300.0     # 1 回の計算の上限 [秒]
 
 
 def parse(form: dict) -> CoilParams:
-    """画面の入力を CoilParams にする。数値として読めない欄があれば CoilInputError。"""
-    values, issues = {}, []
+    """画面の入力を CoilParams にする。空欄や文字は NaN にし、validate に「数値を入力してください」と言わせる。"""
+    def number(v):
+        ok = isinstance(v, (int, float)) and not isinstance(v, bool)
+        return float(v) if ok else math.nan
+
+    values = {}
     for f in fields(CoilParams):
         v = form.get(f.name, f.default)
-        if f.name == "lead_style":
+        if f.name in CHOICES:
             v = str(v)
         elif f.name == "include_insulation":
             v = bool(v)
-        elif isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
-            issues.append(Issue(f.name, "数値を入力してください"))
-        elif f.name == "layers" and v == int(v):
-            v = int(v)
+        elif f.name == "layer_turns":
+            v = tuple(map(number, v)) if isinstance(v, (list, tuple)) else ()
+        else:
+            v = number(v)
+            if f.name == "layers" and v.is_integer():
+                v = int(v)
         values[f.name] = v
-    if issues:
-        raise CoilInputError("入力を読み取れませんでした", issues)
     return CoilParams(**values)
 
 
 def file_name(p: CoilParams, what: str) -> str:
-    return f"{what}_ID{p.inner_diameter:g}_W{p.wire_diameter:g}_N{p.total_turns:g}_L{p.layers}.step"
+    size = f"ID{p.inner_diameter:g}" if p.core_shape == "round" else f"{p.side_a:g}x{p.side_b:g}"
+    return f"{what}_{size}_W{p.wire_diameter:g}_N{sum(p.turns):g}_L{len(p.turns)}.step"
 
 
 def _job(params: CoilParams) -> dict:

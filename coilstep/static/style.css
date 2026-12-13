@@ -32,6 +32,8 @@ input:not([type=checkbox]), select {
 input:not([type=checkbox]) { text-align: right; font-variant-numeric: tabular-nums; }
 [aria-invalid=true] { border-color: var(--error) !important; box-shadow: 0 0 0 1px var(--error); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.layer-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.layer-tools button { padding: 2px 8px; }
 .hint { margin: 4px 0 8px; color: var(--muted); font-size: 12px; }
 .check, #tools label { display: inline-flex; gap: 6px; align-items: center; }
 input[type=checkbox] { accent-color: var(--accent); }

@@ -16,7 +16,7 @@ from OCP.BRepGProp import BRepGProp
 from OCP.BRepLib import BRepLib
 from OCP.BRepMesh import BRepMesh_IncrementalMesh
 from OCP.GC import GC_MakeArcOfCircle
-from OCP.GeomAbs import GeomAbs_BSplineSurface, GeomAbs_Cylinder, GeomAbs_Plane
+from OCP.GeomAbs import GeomAbs_BSplineSurface, GeomAbs_Cylinder, GeomAbs_Line, GeomAbs_Plane
 from OCP.GeomAPI import GeomAPI_Interpolate
 from OCP.gp import gp_Ax2, gp_Circ, gp_Dir, gp_Pln, gp_Pnt, gp_Vec
 from OCP.GProp import GProp_GProps
@@ -84,8 +84,8 @@ def make_wire(edges):
     return mk.Wire()
 
 
-def sample(edges, max_step: float):
-    """実際の CAD の曲線から、点と単位接線を取り出す（隙間の検査用）。"""
+def sample(edges, curve_step: float, line_step: float):
+    """実際の CAD の曲線から、点と単位接線を取り出す（隙間の検査用）。直線は粗くてよい。"""
     P, T = [], []
     for e in edges:
         c = BRepAdaptor_Curve(e)
@@ -96,7 +96,8 @@ def sample(edges, max_step: float):
             c.D1(float(u), q, v)
             probe.append((q.X(), q.Y(), q.Z()))
         length = np.linalg.norm(np.diff(probe, axis=0), axis=1).sum()
-        n = max(4, math.ceil(length / max_step))
+        step = line_step if c.GetType() == GeomAbs_Line else curve_step
+        n = max(4, math.ceil(length / step))
         for k, u in enumerate(np.linspace(a, b, n + 1)):
             if k == 0 and P:
                 continue
@@ -269,6 +270,8 @@ def step_bytes(bodies: dict, product: str = "coil") -> bytes:
     Interface_Static.SetCVal_s("write.step.schema", "AP214IS")
     Interface_Static.SetCVal_s("write.step.unit", "MM")
     Interface_Static.SetIVal_s("write.stepcaf.subshapes.name", 1)
+    # 面の上での 2 次元の曲線（任意の付加情報）は書かない。四角い軸ではこれが容量の大半を占める
+    Interface_Static.SetIVal_s("write.surfacecurve.mode", 0)
     w.SetColorMode(True)
     w.SetNameMode(True)
     w.Transfer(doc, STEPControl_AsIs)
